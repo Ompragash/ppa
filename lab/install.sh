@@ -156,7 +156,14 @@ if [[ $mode == *-upgrade ]]; then
 else
     install_debs "$core_arg"
     [[ $(version ansible-core) == "$cv" ]]
-    ! dpkg-query -W ansible >/dev/null 2>&1 || die "expected a core-only install"
+    # dpkg knows about packages named by Replaces and Breaks even when absent.
+    # Query the installation state explicitly, including on a pristine image.
+    status=$(dpkg-query -W -f='${db:Status-Status}' ansible 2>/dev/null || true)
+    echo "Bundle status after core installation: ${status:-absent}"
+    case "$status" in
+        ''|not-installed) ;;
+        *) die "expected a core-only install, got ansible status $status" ;;
+    esac
     ansible localhost -c local -m ansible.builtin.ping
     install_debs "$bundle_arg"
 fi
