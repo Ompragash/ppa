@@ -169,7 +169,7 @@ for package in ansible-core ansible; do
     log="$output/logs/$package-source.log"
     if ! docker exec -e HOME=/root -e DEB_NAME="$package" -e DEB_DIST="$suite" -e DEB_VERSION="$version" -e DEB_RELEASE="$revision" "$src_id" bash /fixture/unsigned.sh 2>&1 | tee "$log"; then
         if [[ $profile/$major/$package == upstream/15/ansible-core ]] && grep -Fq 'Ansible requires Python 3.13 or newer on the controller' "$log"; then
-            echo "REPRODUCED upstream 15 fails on the original Python 3.12 source runner" | tee "$output/logs/negative-control.txt"
+            echo "REPRODUCED 15 Python floor under the strict harness using the legacy 3.12 runner" | tee "$output/logs/negative-control.txt"
             exit 42
         fi
         fail "source creation failed for $package"

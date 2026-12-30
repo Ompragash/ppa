@@ -9,7 +9,7 @@ on:
         default: preflight
         required: true
       test_run:
-        description: Successful full compare.yml run ID on this commit (publish only)
+        description: Full compare.yml run ID on this commit (publish waits for success)
         type: string
       revision:
         type: string
@@ -27,7 +27,7 @@ jobs:
   authorize:
     if: github.repository == 'Ompragash/ppa' && github.ref == 'refs/heads/main' && github.actor == 'Ompragash'
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    timeout-minutes: 250
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -56,8 +56,9 @@ jobs:
           - {major: '14', suite: resolute}
           - {major: '15', suite: resolute}
           - {major: '15', suite: stonking}
-    timeout-minutes: 165
+    timeout-minutes: 330
     env:
+      WAIT_TIMEOUT: 18000
       MAJOR: ${{ matrix.major }}
       SUITE: ${{ matrix.suite }}
     steps:
@@ -77,9 +78,9 @@ jobs:
       - name: Verify the set of outputs
         run: cd out && sha256sum --strict -c SHA256SUMS
       - id: core
-        run: python3 release/wait.py "$MAJOR" "$SUITE" ansible-core --preflight
+        run: python3 release/wait.py "$MAJOR" "$SUITE" ansible-core --resume
       - name: Sign and transfer core
-        if: steps.core.outputs.published == 'false'
+        if: steps.core.outputs.upload == 'true'
         env:
           SIGNING_KEY: ${{ secrets.SIGNING_KEY }}
           SIGNING_PASSPHRASE: ${{ secrets.SIGNING_PASSPHRASE }}
@@ -87,9 +88,9 @@ jobs:
       - name: Wait for the exact core version to reach the APT index
         run: python3 release/wait.py "$MAJOR" "$SUITE" ansible-core
       - id: bundle
-        run: python3 release/wait.py "$MAJOR" "$SUITE" ansible --preflight
+        run: python3 release/wait.py "$MAJOR" "$SUITE" ansible --resume
       - name: Sign and transfer the matching bundle
-        if: steps.bundle.outputs.published == 'false'
+        if: steps.bundle.outputs.upload == 'true'
         env:
           SIGNING_KEY: ${{ secrets.SIGNING_KEY }}
           SIGNING_PASSPHRASE: ${{ secrets.SIGNING_PASSPHRASE }}
@@ -99,9 +100,9 @@ jobs:
     needs: [authorize, publish]
     if: >-
       always() && !cancelled() && needs.authorize.result == 'success' &&
-      (inputs.mode == 'verify' || (inputs.mode == 'publish' && needs.publish.result == 'success'))
+      (inputs.mode == 'verify' || (inputs.mode == 'publish' && needs.publish.result != 'skipped'))
     runs-on: ubuntu-24.04
-    timeout-minutes: 290
+    timeout-minutes: 335
     strategy:
       fail-fast: false
       matrix:
@@ -117,9 +118,19 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
+      - name: Check for an absent target after a partial publication
+        if: inputs.mode == 'publish' && needs.publish.result == 'failure'
+        id: inspect
+        run: python3 release/wait.py "$MAJOR" "$SUITE" ansible --resume
+      - if: steps.inspect.outputs.upload == 'true'
+        run: |
+          echo "::error::This target did not reach bundle upload. See the matching publication job."
+          exit 1
       - id: core
         run: python3 release/wait.py "$MAJOR" "$SUITE" ansible-core
       - id: bundle
+        env:
+          WAIT_TIMEOUT: 18000
         run: python3 release/wait.py "$MAJOR" "$SUITE" ansible
       - name: Verify actual candidates, install core and bundle, then test upgrades
         env:

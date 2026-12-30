@@ -18,10 +18,14 @@ SUITES = {"14": {"noble": "24.04", "resolute": "26.04"},
 VERSIONS = {"14": {"ansible-core": "2.21.7", "ansible": "14.7.0"},
             "15": {"ansible-core": "2.22.1", "ansible": "15.1.0"}}
 OWNER = "https://api.launchpad.net/devel/~ompragash"
+ARCHIVE_KEY = "1A929F461DE3CCA93137140BE30AC6C1AA5B44F8"
 
 
 def read(url):
-    with urlopen(Request(url, headers={"Cache-Control": "no-cache"}), timeout=30) as r:
+    headers = {"Cache-Control": "no-cache"}
+    if url.startswith(OWNER + "/"):
+        headers["Accept"] = "application/json"
+    with urlopen(Request(url, headers=headers), timeout=30) as r:
         return r.read()
 
 
@@ -64,7 +68,7 @@ def check(major, suite, package, version):
             or info["private"] or info.get("publish", True) is False):
         raise SystemExit("Expected an active public personal PPA with publishing enabled")
     key = info.get("signing_key_fingerprint") or ""
-    if key and not re.fullmatch("[A-F0-9]{40}", key):
+    if key != ARCHIVE_KEY:
         raise SystemExit("Invalid archive signing fingerprint")
 
     def matches(item):
@@ -84,6 +88,8 @@ def check(major, suite, package, version):
                          exact_match="true", status="Published"):
             if (b["binary_package_name"] == package and b["binary_package_version"] == version
                     and b["distro_arch_series_link"].endswith((f"/{suite}/amd64", f"/{suite}/all"))):
+                if b.get("source_package_name") != package or b.get("source_package_version") != version:
+                    raise SystemExit("Published binary does not belong to the requested source")
                 return ("published" if in_index(ppa, suite, package, version)
                         else "waiting for APT index"), key
     for build in records(archive, "getBuildRecords", source_name=package):
@@ -102,7 +108,10 @@ def main():
     parser.add_argument("major", choices=SUITES)
     parser.add_argument("suite")
     parser.add_argument("package", choices=["ansible", "ansible-core"])
-    parser.add_argument("--preflight", action="store_true")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--preflight", action="store_true")
+    mode.add_argument("--resume", action="store_true",
+                      help="Return upload=true only when the exact version has no source record")
     args = parser.parse_args()
     revision = os.getenv("DEB_RELEASE", "1ppa")
     if args.suite not in SUITES[args.major] or not re.fullmatch("[1-9][0-9]*ppa", revision):
@@ -121,6 +130,13 @@ def main():
         try:
             status, fp = check(args.major, args.suite, args.package, version)
             print(f"{args.package} {version}: {status}", flush=True)
+            if args.resume:
+                # An accepted or indexing version is monitored by the next step.
+                # A failed, deleted or superseded version has already raised an error.
+                if "GITHUB_OUTPUT" in os.environ:
+                    with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:
+                        print("upload=" + str(status == "absent").lower(), file=out)
+                return
             if status == "published" or (args.preflight and status == "absent"):
                 if "GITHUB_OUTPUT" in os.environ:
                     with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:
@@ -129,7 +145,7 @@ def main():
             if args.preflight:
                 raise SystemExit("Existing upload is not ready. Run in wait mode, do not resubmit.")
         except (URLError, TimeoutError, ConnectionError, EOFError, gzip.BadGzipFile, lzma.LZMAError) as exc:
-            if args.preflight or (isinstance(exc, HTTPError) and exc.code < 500 and exc.code not in (408, 429)):
+            if args.preflight or args.resume or (isinstance(exc, HTTPError) and exc.code < 500 and exc.code not in (408, 429)):
                 raise SystemExit(f"Cannot establish archive state: {exc}") from exc
             print(f"Temporary read failure: {exc}", flush=True)
         remaining = deadline - time.monotonic()
