@@ -24,13 +24,15 @@ class PublicationTests(unittest.TestCase):
                       distro_series_link=f"https://api.launchpad.net/devel/ubuntu/{suite}",
                       status="Deleted" if state == "deleted" else "Published")
         binary = dict(binary_package_name=package, binary_package_version=version,
+                      source_package_name="unrelated" if state == "wrong-source" else package,
+                      source_package_version="1.0" if state == "wrong-revision" else version,
                       distro_arch_series_link=source["distro_series_link"] + "/amd64")
         build = dict(source, buildstate="Failed to build" if state == "failure" else "Currently building")
 
         def read(url):
             if url == archive:
                 return json.dumps(dict(owner_link="wrong" if state == "wrong-owner" else owner,
-                                       name=ppa, private=False, status="Active", signing_key_fingerprint="B" * 40))
+                                       name=ppa, private=False, status="Active", signing_key_fingerprint="B" * 40 if state == "wrong-key" else wait.ARCHIVE_KEY))
             if url in (index + ".gz", index + ".xz"):
                 if state == "xz" and url.endswith(".gz"):
                     raise HTTPError(url, 404, "missing", None, None)
@@ -59,10 +61,11 @@ class PublicationTests(unittest.TestCase):
         output.assert_called_once_with("mock", "a", encoding="utf-8")
         published = "false" if state == "absent" else "true"
         self.assertEqual("".join(c.args[0] for c in output().write.call_args_list),
-                         f"version={version}\nfingerprint={'B' * 40}\npublished={published}\n")
+                         f"version={version}\nfingerprint={wait.ARCHIVE_KEY}\npublished={published}\n")
 
     def test_publication_matrix(self):
-        cases = {"gz": None, "xz": None, "wrong-owner": "personal PPA",
+        cases = {"wrong-source": "requested source", "wrong-revision": "requested source",
+                 "wrong-key": "Invalid archive signing fingerprint", "gz": None, "xz": None, "wrong-owner": "personal PPA",
                  "failure": "Failed to build", "deleted": "Version already used"}
         targets = [("14", "noble", "-2ppa~noble"), ("14", "resolute", "-2ppa~resolute"),
                    ("15", "resolute", "+pypi-2ppa~ubuntu26.04"), ("15", "stonking", "+pypi-2ppa~ubuntu26.10")]
@@ -76,6 +79,16 @@ class PublicationTests(unittest.TestCase):
                     for state, error in states.items():
                         with self.subTest(suite=suite, major=major, pkg=pkg, state=state, preflight=preflight):
                             self.exercise(major, suite, pkg, upstream + suffix, state, preflight, error)
+
+    def test_resume_never_resubmits_pending_or_published_versions(self):
+        for state in ("absent", "Currently building", "waiting for APT index", "published"):
+            output = mock_open()
+            with self.subTest(state=state), patch.object(wait, "check", return_value=(state, wait.ARCHIVE_KEY)), \
+                    patch.dict(os.environ, {"GITHUB_OUTPUT": "mock"}), patch("builtins.open", output), \
+                    patch.object(sys, "argv", ["wait.py", "15", "resolute", "ansible", "--resume"]):
+                wait.main()
+                self.assertEqual("".join(c.args[0] for c in output().write.call_args_list),
+                                 "upload=" + str(state == "absent").lower() + "\n")
 
     def test_stale_index_times_out(self):
         self.exercise("15", "resolute", "ansible", "15.1.0+pypi-2ppa~ubuntu26.04",

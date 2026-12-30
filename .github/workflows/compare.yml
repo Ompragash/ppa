@@ -18,7 +18,7 @@ permissions:
   contents: read
 concurrency:
   group: compare-${{ github.ref }}-${{ inputs.line || 'both' }}
-  cancel-in-progress: false
+  cancel-in-progress: true
 env:
   DEB_RELEASE: ${{ inputs.revision || '1ppa' }}
 jobs:
@@ -37,6 +37,7 @@ jobs:
         run: |
           python3 lab/test_planners.py -v
           python3 release/test_wait.py -v
+          python3 release/test_verify_run.py -v
       - id: plan
         env:
           LINE: ${{ inputs.line || 'both' }}
@@ -63,6 +64,8 @@ jobs:
           ref: ${{ matrix.sha }}
           path: packaging-src
           persist-credentials: false
+      - name: Verify the pinned recipe and characterize documentation failures
+        run: python3 lab/test_docs.py --recipe packaging-src/.github/scripts/build.sh --commit "$(git -C packaging-src rev-parse HEAD)" -v
       - name: Prepare Debian source and rebuild it offline for target
         id: build
         run: |
@@ -78,10 +81,12 @@ jobs:
         if: steps.build.outputs.negative != 'true'
         run: |
           expected=0
+          bounds=0
+          if [[ $PROFILE/$MAJOR == candidate/14 || $PROFILE/$MAJOR == deric/15 ]]; then bounds=1; fi
           if [[ $MAJOR == 14 && $PROFILE != candidate ]]; then expected=1; fi
           rc=0
           for mode in local local-upgrade; do
-            docker run --rm -e EXPECT_121="$expected" -v "$PWD/lab:/lab:ro" -v "$PWD/out/binary:/debs:ro" "ubuntu:$SUITE" \
+            docker run --rm -e REQUIRE_BOUNDS="$bounds" -e EXPECT_121="$expected" -v "$PWD/lab:/lab:ro" -v "$PWD/out/binary:/debs:ro" "ubuntu:$SUITE" \
               bash /lab/install.sh "$SUITE" "$MAJOR" "$mode" 2>&1 | tee "out/logs/$mode.log" || rc=1
             grep -E '^(XFAIL|PASS|FAIL |Completed )' "out/logs/$mode.log" >> "$GITHUB_STEP_SUMMARY" || true
           done

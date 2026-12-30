@@ -38,7 +38,7 @@ key=${SIGNING_KEY:?missing SIGNING_KEY}
 passphrase=${SIGNING_PASSPHRASE-}
 unset SIGNING_KEY SIGNING_PASSPHRASE GPG_AGENT_INFO
 tmp=$(mktemp -d /tmp/personal-ppa.XXXXXXXX)
-export HOME="$tmp" GNUPGHOME="$tmp/gnupg"
+export HOME="$tmp" GNUPGHOME="$tmp/gnupg" XDG_CONFIG_HOME="$tmp/.config"
 cleanup() {
     gpgconf --kill gpg-agent >/dev/null 2>&1 || true
     rm -rf -- "$tmp"
@@ -135,6 +135,7 @@ method = ftp
 incoming = ~ompragash/ubuntu/$archive/
 login = anonymous
 allow_unsigned_uploads = 0
+allowed_distributions = ^${suite}$
 CFG
 echo "Verified $stem for ~ompragash/ubuntu/$archive ($suite)"
 for attempt in 1 2 3 4 5 6; do

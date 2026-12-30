@@ -1,30 +1,64 @@
-"""Accept only an exact, successful comparison of both majors on this fork's main."""
+"""Wait for the exact requested revision of both lines on this fork's main."""
 import json
 import os
 import re
+import time
 from urllib.request import Request, urlopen
 
-env = os.environ
-repo = "Ompragash/ppa"
-run = env["TEST_RUN"]
-if (env["GITHUB_REPOSITORY"] != repo or env["GITHUB_REF"] != "refs/heads/main"
-        or env["GITHUB_EVENT_NAME"] != "workflow_dispatch" or not re.fullmatch("[1-9][0-9]*", run)
-        or not re.fullmatch("[1-9][0-9]*ppa", env["DEB_RELEASE"])):
-    raise SystemExit("Invalid repository, event, run or revision")
+REPO = "Ompragash/ppa"
+
 
 def get(path):
-    request = Request(f"https://api.github.com/repos/{repo}/actions/runs/{run}" + path,
-                      headers={"Authorization": "Bearer " + env["GH_TOKEN"]})
+    request = Request(f"https://api.github.com/repos/{REPO}/" + path,
+                      headers={"Authorization": "Bearer " + os.environ["GH_TOKEN"]})
     with urlopen(request, timeout=30) as response:
         return json.load(response)
 
-report = get("")
-if (report["head_repository"]["full_name"] != repo or report["head_branch"] != "main"
-        or report["head_sha"] != env["GITHUB_SHA"] or report["conclusion"] != "success"
-        or report["path"] != ".github/workflows/compare.yml"
-        or report["event"] not in {"push", "workflow_dispatch"}):
-    raise SystemExit("Select a successful comparison of the current main commit")
-jobs = get("/jobs?per_page=100")["jobs"]
-if len(jobs) != 14 or any(j["conclusion"] != "success" for j in jobs):
-    raise SystemExit("Requires planner, all 12 comparisons and Resolute upgrade")
-print(f"Verified both lines and cross-major upgrade for {report['head_sha']}.")
+
+def verify(env):
+    run = env["TEST_RUN"]
+    if (env["GITHUB_REPOSITORY"] != REPO or env["GITHUB_REF"] != "refs/heads/main"
+            or env["GITHUB_EVENT_NAME"] != "workflow_dispatch" or not re.fullmatch("[1-9][0-9]*", run)
+            or not re.fullmatch("[1-9][0-9]*ppa", env["DEB_RELEASE"])):
+        raise SystemExit("Invalid repository, event, run or revision")
+    path = "actions/runs/" + run
+    deadline = time.monotonic() + 4 * 3600
+    while True:
+        report = get(path)
+        if (report["head_repository"]["full_name"] != REPO or report["head_branch"] != "main"
+                or report["head_sha"] != env["GITHUB_SHA"]
+                or report["path"] != ".github/workflows/compare.yml"
+                or report["event"] not in {"push", "workflow_dispatch"}):
+            raise SystemExit("Select a full comparison of this main commit")
+        print(f"Comparison {run}: {report['status']}, {report['conclusion']}", flush=True)
+        if report["status"] == "completed":
+            if report["conclusion"] != "success":
+                raise SystemExit("Comparison did not pass. No signing or transfer.")
+            break
+        if time.monotonic() >= deadline:
+            raise SystemExit("Comparison still pending. Retry after it completes.")
+        time.sleep(60)
+
+    if get("commits/main")["sha"] != env["GITHUB_SHA"]:
+        raise SystemExit("Main has moved. Use the latest tested version.")
+    jobs = get(path + "/jobs?per_page=100")["jobs"]
+    expected = {"planner", "Resolute 14 to 15"}
+    artifacts = set()
+    for major, suites, profiles in [
+        ("14", ("noble", "resolute"), ("upstream", "deric", "candidate")),
+        ("15", ("resolute", "stonking"), ("upstream", "pr145", "deric")),
+    ]:
+        for suite in suites:
+            artifacts.add(f"packages-{major}-{suite}-{env['DEB_RELEASE']}")
+            expected.update(f"{profile} / {major} / {suite}" for profile in profiles)
+    if (len(jobs) != len(expected) or {j["name"] for j in jobs} != expected
+            or any(j["conclusion"] != "success" for j in jobs)):
+        raise SystemExit("Requires planner, all 12 comparisons and Resolute upgrade")
+    found = get(path + "/artifacts?per_page=100")["artifacts"]
+    if {a["name"] for a in found if not a["expired"] and a["name"].startswith("packages-")} != artifacts:
+        raise SystemExit("Missing, expired or mismatched packages. Rebuild both lines.")
+    print(f"Verified both lines, all four artifacts and cross-major upgrade for {report['head_sha']}.")
+
+
+if __name__ == "__main__":
+    verify(os.environ)
