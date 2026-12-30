@@ -9,7 +9,7 @@ suite=${1:-}
 major=${2:-}
 mode=${3:-}
 ppa=${4:-}
-[[ $# -ge 3 && $# -le 4 ]] || die "usage: check.sh SUITE MAJOR {local,local-upgrade,apt,apt-upgrade} [PPA]"
+[[ $# -ge 3 && $# -le 4 ]] || die "usage: install.sh SUITE MAJOR {local,local-upgrade,apt,apt-upgrade} [PPA]"
 case "$suite/$major" in
     noble/14|resolute/14) core=2.21.7; bundle=14.7.0 ;;
     resolute/15|stonking/15) core=2.22.1; bundle=15.1.0 ;;
@@ -18,7 +18,7 @@ esac
 case "$mode" in
     apt|apt-upgrade)
         case "$ppa" in
-            "testing-ansible-$major"|staging-ansible|stable-ansible) ;;
+            "testing-ansible-$major") ;;
             *) die "refusing PPA outside the personal test matrix" ;;
         esac ;;
     local|local-upgrade) [[ -z "$ppa" ]] || die "unexpected archive" ;;
@@ -59,23 +59,24 @@ deb_path() {
 }
 
 add_personal_ppa() {
-    install_debs ca-certificates gpg python3
+    install_debs ca-certificates gpg gpg-agent python3
     install -d -m 0755 /etc/apt/keyrings
     export GNUPGHOME="$work/gpg"
     mkdir -m 0700 "$GNUPGHOME"
     local fingerprint
     fingerprint=$(python3 - "$ppa" <<'PY'
-import json, os, re, sys, urllib.request
+import json, os, sys, urllib.request
 from urllib.parse import urlencode
 def get(url):
-    with urllib.request.urlopen(url, timeout=60) as r:
+    headers = {"Accept": "application/json"} if url.startswith("https://api.launchpad.net/") else {}
+    with urllib.request.urlopen(urllib.request.Request(url, headers=headers), timeout=60) as r:
         return r.read()
 name = sys.argv[1]
 archive = json.loads(get("https://api.launchpad.net/devel/~ompragash/+archive/ubuntu/" + name))
 if archive["name"] != name or not archive["owner_link"].endswith("/~ompragash") or archive["status"] != "Active":
     sys.exit("Unexpected archive identity")
 fp = archive.get("signing_key_fingerprint") or ""
-if not re.fullmatch("[0-9A-F]{40}", fp) or os.environ.get("LP_FINGERPRINT", fp).upper() != fp:
+if fp != "1A929F461DE3CCA93137140BE30AC6C1AA5B44F8" or os.environ.get("LP_FINGERPRINT", fp).upper() != fp:
     sys.exit("Missing or mismatched PPA signing fingerprint")
 query = urlencode({"op": "get", "search": "0x" + fp, "exact": "on"})
 with open("archive.asc", "wb") as out:
@@ -129,6 +130,13 @@ if [[ $mode == apt* ]]; then
     apt-cache policy ansible ansible-core
     cv=$(candidate ansible-core "$core")
     av=$(candidate ansible "$bundle")
+    # Assert the normal user command selects both binaries before pinning them.
+    apt-get -s --no-install-recommends install ansible | tee apt-plan
+    for spec in "ansible-core $cv" "ansible $av"; do
+        awk -v name="${spec%% *}" -v ver="${spec#* }" '
+            $1 == "Inst" && $2 == name {for (i=3; i<=NF; i++) if ($i == "(" ver) ok=1}
+            END {exit !ok}' apt-plan || die "apt install ansible did not select $spec"
+    done
     core_arg="ansible-core=$cv"
     bundle_arg="ansible=$av"
 else
@@ -165,7 +173,21 @@ grep -Fq "$bundle" bundle-version
 python3 - "$core" "$bundle" <<'PY'
 from importlib.metadata import version, requires
 from packaging.requirements import Requirement
-import sys
+import os, re, subprocess, sys
+
+# dpkg compares Debian revisions and upstream versions differently to PEP 440.
+depends = subprocess.check_output(["dpkg-query", "-W", "-f=${Depends}", "ansible"], text=True)
+bounds = re.findall(r"(?:^|,)\s*ansible-core\s*\((<<|<=|=|>=|>>)\s*([^\s)]+)\)", depends)
+def accepted(value):
+    return all(subprocess.run(["dpkg", "--compare-versions", value, op, target]).returncode == 0
+               for op, target in bounds)
+lower, upper = {"2.21.7": ("2.21.6", "2.22.0"), "2.22.1": ("2.22.0", "2.23.0")}[sys.argv[1]]
+print("Debian core constraints:", bounds)
+if not bounds or accepted(lower) or accepted(upper):
+    if os.getenv("REQUIRE_BOUNDS", "1") == "1":
+        sys.exit("Bundle does not enforce its compatible core range")
+    print("Historical packaging permits an incompatible core")
+
 for pkg, expected in zip(("ansible-core","ansible"),sys.argv[1:]):
     if version(pkg) != expected:
         sys.exit(f"Wrong installed Python distribution: {pkg}")
