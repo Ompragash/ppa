@@ -1,0 +1,3 @@
+# build.sh downloads the files in debian/etc
+debian/etc/ansible/ansible.cfg etc/ansible
+debian/etc/ansible/hosts etc/ansible
