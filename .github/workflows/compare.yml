@@ -2,7 +2,7 @@ name: Compare Ansible packaging
 on:
   push:
     branches: [main, ansible-14, ansible-15]
-    paths: ['lab/**', '.github/workflows/compare.yml']
+    paths: ['lab/**', 'release/**', 'ansible*/packaging/**', '.github/workflows/compare.yml']
   workflow_dispatch:
     inputs:
       line:
@@ -24,7 +24,7 @@ env:
 jobs:
   planner:
     if: github.repository == 'Ompragash/ppa'
-    runs-on: ubuntu-24.04
+    runs-on: ${{ github.ref_name == 'main' && 'ubuntu-24.04' || 'ubuntu-24.04-arm' }}
     timeout-minutes: 5
     outputs:
       matrix: ${{ steps.plan.outputs.matrix }}
@@ -34,14 +34,16 @@ jobs:
         with:
           persist-credentials: false
       - name: Test production, PR 146 and revised scheduler offline
-        run: python3 lab/test_planners.py -v
+        run: |
+          python3 lab/test_planners.py -v
+          python3 release/test_wait.py -v
       - id: plan
         env:
           LINE: ${{ inputs.line || 'both' }}
         run: python3 lab/matrix.py
   packages:
     needs: planner
-    runs-on: ubuntu-24.04
+    runs-on: ${{ github.ref_name == 'main' && 'ubuntu-24.04' || 'ubuntu-24.04-arm' }}
     name: ${{ matrix.profile }} / ${{ matrix.major }} / ${{ matrix.suite }}
     timeout-minutes: 45
     strategy:

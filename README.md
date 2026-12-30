@@ -29,4 +29,6 @@ The original upstream scheduler and test files remain for reference. Its workflo
 
 All release jobs run on ephemeral GitHub-hosted runners. Only the dedicated signing steps receive the existing fork signing secrets. No PAT or shared Launchpad project secret is used. Do not expose credentials to a checkout of another repository.
 
-An upload receipt does not establish a successful release. Retain the Launchpad build links, apt-cache policy output, exact installed versions and smoke test logs. These checks cover amd64 and architecture-independent binaries. Additional architectures need separate installation tests.
+An upload receipt does not establish a successful release. Retain the Launchpad build links, apt-cache policy output, exact installed versions and smoke test logs. The full comparison and signed archive installations run on amd64. The two release branches exercise the same suite-specific builds on arm64. On a release branch the candidate reads the packaging checked into that branch, so you can compare an edit against the historical recipes. To publish a changed branch, review the diff, update the pins or overlay on main and repeat the full comparison. Publishing directly from a branch is disabled.
+
+Run `python3 release/test_wait.py -v` offline to check version, identity, failure, retry, APT index and timeout handling. The live signed APT workflow additionally switches the same Resolute system between the personal 14 and 15 PPAs and verifies that local configuration survives.

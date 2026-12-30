@@ -103,7 +103,11 @@ candidate() {
 step "Ubuntu $VERSION_ID / $(dpkg --print-architecture) / $mode / Ansible $major"
 apt_refresh
 if [[ $mode == *-upgrade ]]; then
-    if [[ -d /prior ]]; then
+    if [[ ${FROM_14:-0} == 1 ]]; then
+        [[ "$suite/$major/$mode" == resolute/15/apt-upgrade ]] || die "invalid cross-major test"
+        [[ $(version ansible-core) == "2.21.7-$DEB_RELEASE~resolute" ]] || die "incorrect starting core"
+        [[ $(version ansible) == "14.7.0-$DEB_RELEASE~resolute" ]] || die "incorrect starting bundle"
+    elif [[ -d /prior ]]; then
         [[ "$suite/$major" == resolute/15 ]] || die "prior branch upgrade requires Resolute 15"
         prior_core=$(deb_path /prior ansible-core 2.21.7)
         prior_ansible=$(deb_path /prior ansible 14.7.0)

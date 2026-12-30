@@ -134,3 +134,24 @@ jobs:
             docker run --rm -v "$PWD/lab:/lab:ro" -e DEB_CORE -e DEB_ANSIBLE -e LP_FINGERPRINT \
               "ubuntu:$SUITE" bash /lab/install.sh "$SUITE" "$MAJOR" "$mode" "testing-ansible-$MAJOR"
           done
+
+  upgrade:
+    name: Resolute upgrade between the personal archives
+    needs: install
+    if: always() && !cancelled() && needs.install.result == 'success'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Switch only the personal APT source and upgrade the same system
+        run: |
+          docker run --rm -v "$PWD/lab:/lab:ro" -e DEB_RELEASE ubuntu:resolute bash -ec '
+            export DEB_ANSIBLE="14.7.0-$DEB_RELEASE~resolute" DEB_CORE="2.21.7-$DEB_RELEASE~resolute"
+            bash /lab/install.sh resolute 14 apt testing-ansible-14
+            rm /etc/apt/sources.list.d/ppa-lab.list /etc/apt/keyrings/ppa-lab.gpg
+            export DEB_ANSIBLE="15.1.0+pypi-$DEB_RELEASE~ubuntu26.04" DEB_CORE="2.22.1+pypi-$DEB_RELEASE~ubuntu26.04"
+            export FROM_14=1
+            bash /lab/install.sh resolute 15 apt-upgrade testing-ansible-15
+          '

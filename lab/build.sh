@@ -38,14 +38,15 @@ trap cleanup EXIT
 printf '%s\n' "profile=$profile" "commit=$ref" "suite=$suite" "builder=$builder" "revision=$revision" >"$output/logs/plan.txt"
 git -C "$checkout" archive "$ref" .github/scripts/build.sh ansible-core/packaging ansible/packaging | tar -xf - -C "$work"
 
-# Keep changelog and package contacts scoped to the personal fork.
-sed -i -E '/^Uploaders:/d; s/^Maintainer:.*/Maintainer: Ompragash <21008429+Ompragash@users.noreply.github.com>/' "$work"/{ansible-core,ansible}/packaging/debian/control
-sed -i "s/^export MAINTAINER=.*/export MAINTAINER='Ompragash <21008429+Ompragash@users.noreply.github.com>'/" "$work/.github/scripts/build.sh"
-
 # The lab candidate is an explicit overlay only on the exported Deric 14 tree.
 # Preserve test/lib/ansible_test and the installed command. Keep pybuild tests disabled
 # as in the 15 branch. Match core 2.21.7's resolvelib floor and the bundle requirement.
-if [[ $profile == candidate ]]; then
+if [[ ${GITHUB_REF_NAME:-} == "ansible-$major" && ( $profile == candidate || $profile/$major == deric/15 ) ]]; then
+    # Compare edits to the branch packaging against the immutable controls.
+    rm -rf "$work/ansible/packaging" "$work/ansible-core/packaging"
+    git archive HEAD ansible-core/packaging ansible/packaging | tar -xf - -C "$work"
+    git rev-parse HEAD >>"$output/logs/plan.txt"
+elif [[ $profile == candidate ]]; then
     python3 - "$work" <<'PY'
 from pathlib import Path
 import sys
@@ -72,6 +73,10 @@ PY
 ansible-core ansible-core; PEP440
 OVERRIDES
 fi
+
+# Keep changelog and package contacts scoped to the personal fork.
+sed -i -E '/^Uploaders:/d; s/^Maintainer:.*/Maintainer: Ompragash <21008429+Ompragash@users.noreply.github.com>/' "$work"/{ansible-core,ansible}/packaging/debian/control
+sed -i "s/^export MAINTAINER=.*/export MAINTAINER='Ompragash <21008429+Ompragash@users.noreply.github.com>'/" "$work/.github/scripts/build.sh"
 
 # Use the historical recipe up to source creation only. No signing config, upload,
 # or recursive verification can run here. Pristine target builds are done below.
