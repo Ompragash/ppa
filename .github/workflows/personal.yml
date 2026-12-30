@@ -1,5 +1,9 @@
 name: Personal Launchpad tests
 on:
+  workflow_run:
+    workflows: [Compare Ansible packaging]
+    types: [completed]
+    branches: [main]
   workflow_dispatch:
     inputs:
       mode:
@@ -22,19 +26,27 @@ concurrency:
   group: personal-ppa-tests
   cancel-in-progress: false
 env:
-  DEB_RELEASE: ${{ inputs.revision }}
+  DEB_RELEASE: ${{ inputs.revision || '1ppa' }}
 jobs:
   authorize:
-    if: github.repository == 'Ompragash/ppa' && github.ref == 'refs/heads/main' && github.actor == 'Ompragash'
+    if: >-
+      github.repository == 'Ompragash/ppa' && github.ref == 'refs/heads/main' &&
+      github.actor == 'Ompragash' &&
+      (github.event_name == 'workflow_dispatch' ||
+        (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success' &&
+         github.event.workflow_run.event == 'push' && github.event.workflow_run.actor.login == 'Ompragash' &&
+         github.event.workflow_run.head_repository.full_name == 'Ompragash/ppa' &&
+         github.event.workflow_run.head_branch == 'main' && github.event.workflow_run.head_sha == github.sha &&
+         github.event.workflow_run.head_commit.message == 'Check actual dpkg installation state and retry personal Ansible 14 and 15 tests'))
     runs-on: ubuntu-24.04
     timeout-minutes: 250
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - if: inputs.mode == 'publish'
+      - if: (inputs.mode == 'publish' || github.event_name == 'workflow_run')
         env:
-          TEST_RUN: ${{ inputs.test_run }}
+          TEST_RUN: ${{ inputs.test_run || github.event.workflow_run.id }}
           GH_TOKEN: ${{ github.token }}
         run: python3 release/verify_run.py
       - name: Check signing identity without sending anything
@@ -45,7 +57,7 @@ jobs:
         run: bash release/upload.sh preflight
   publish:
     name: Personal testing / ${{ matrix.major }} / ${{ matrix.suite }}
-    if: inputs.mode == 'publish'
+    if: (inputs.mode == 'publish' || github.event_name == 'workflow_run')
     needs: authorize
     runs-on: ubuntu-24.04
     strategy:
@@ -73,7 +85,7 @@ jobs:
         with:
           name: packages-${{ matrix.major }}-${{ matrix.suite }}-${{ env.DEB_RELEASE }}
           github-token: ${{ github.token }}
-          run-id: ${{ inputs.test_run }}
+          run-id: ${{ inputs.test_run || github.event.workflow_run.id }}
           path: out
       - name: Verify the set of outputs
         run: cd out && sha256sum --strict -c SHA256SUMS
@@ -100,7 +112,7 @@ jobs:
     needs: [authorize, publish]
     if: >-
       always() && !cancelled() && needs.authorize.result == 'success' &&
-      (inputs.mode == 'verify' || (inputs.mode == 'publish' && needs.publish.result != 'skipped'))
+      (inputs.mode == 'verify' || ((inputs.mode == 'publish' || github.event_name == 'workflow_run') && needs.publish.result != 'skipped'))
     runs-on: ubuntu-24.04
     timeout-minutes: 335
     strategy:
@@ -119,7 +131,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Check for an absent target after a partial publication
-        if: inputs.mode == 'publish' && needs.publish.result == 'failure'
+        if: (inputs.mode == 'publish' || github.event_name == 'workflow_run') && needs.publish.result == 'failure'
         id: inspect
         run: python3 release/wait.py "$MAJOR" "$SUITE" ansible --resume
       - if: steps.inspect.outputs.upload == 'true'
