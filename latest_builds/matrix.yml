@@ -1,144 +1,191 @@
 ---
-testing-ansible-5:
-  github_branch: ansible-5
-  packages:
-    - name: resolvelib
-      version_specifier: "==0.5.4"
-      dists:
-        - focal
-    - name: ansible-core
-      version_specifier: "~=2.12.0a"
-      dists:
-        - focal
-        - jammy
-    - name: ansible
-      version_specifier: "~=5.0a"
-      dists:
-        - focal
-        - jammy
-testing-ansible-6:
-  github_branch: ansible-6
+testing-ansible-9:
+  github_branch: ansible-9
   packages:
     - name: ansible-core
-      version_specifier: "~=2.13.1a"
+      version_specifier_set: ">=2.16.0a,<2.17.0a"
       dists:
         - jammy
-        - kinetic
+        - noble
     - name: ansible
-      version_specifier: "~=6.1a"
+      version_specifier_set: ">=9.0.0a,<10.0.0a"
       dists:
         - jammy
-        - kinetic
-testing-ansible-7:
-  github_branch: ansible-7
+        - noble
+testing-ansible-10:
+  github_branch: ansible-10
   packages:
     - name: ansible-core
-      version_specifier: "~=2.14.0a"
+      version_specifier_set: ">=2.17.0a,<2.18.0a"
       dists:
         - jammy
-        - kinetic
+        - noble
     - name: ansible
-      version_specifier: "~=7.0a"
+      version_specifier_set: ">=10.0.0a,<11.0.0a"
       dists:
         - jammy
-        - kinetic
-testing-ansible-ansible-5:
-  github_branch: ansible-5
+        - noble
+testing-ansible-11:
+  github_branch: ansible-11
+  packages:
+    - name: ansible-core
+      version_specifier_set: ">=2.18.0a,<2.19.0a"
+      dists:
+        - noble
+    - name: ansible
+      version_specifier_set: ">=11.0.0a,<12.0.0a"
+      dists:
+        - noble
+testing-ansible-12:
+  github_branch: ansible-12
+  packages:
+    - name: ansible-core
+      version_specifier_set: ">=2.19.0a,<2.20.0a"
+      dists:
+        - noble
+    - name: ansible
+      version_specifier_set: ">=12.0.0a,<13.0.0a"
+      dists:
+        - noble
+testing-ansible-13:
+  github_branch: ansible-13
+  packages:
+    - name: ansible-core
+      version_specifier_set: ">=2.20.0a,<2.21.0a"
+      dists:
+        - noble
+    - name: ansible
+      version_specifier_set: ">=13.0.0a,<14.0.0a"
+      dists:
+        - noble
+testing-ansible-14:
+  github_branch: ansible-14
+  packages:
+    - name: ansible-core
+      version_specifier_set: ">=2.21.0a,<2.22.0a"
+      dists:
+        - noble
+        - resolute
+    - name: ansible
+      version_specifier_set: ">=14.0.0a,<15.0.0a"
+      dists:
+        - noble
+        - resolute
+testing-ansible-ansible-10:
+  github_branch: ansible-10
   launchpad_ppa: testing-ansible
   packages:
-    - name: resolvelib
-      version_specifier: "==0.5.4"
-      dists:
-        - focal
     - name: ansible-core
-      version_specifier: "~=2.12.0a"
+      version_specifier_set: ">=2.17.0a,<2.18.0a"
       dists:
-        - focal
+        - jammy
     - name: ansible
-      version_specifier: "~=5.0a"
+      version_specifier_set: ">=10.0.0a,<11.0.0a"
       dists:
-        - focal
-testing-ansible-ansible-7:
-  github_branch: ansible-7
+        - jammy
+testing-ansible-ansible-14:
+  github_branch: ansible-14
   launchpad_ppa: testing-ansible
   packages:
     - name: ansible-core
-      version_specifier: "~=2.14.0a"
+      version_specifier_set: ">=2.21.0a,<2.22.0a"
       dists:
-        - jammy
-        - kinetic
+        - noble
+        - resolute
     - name: ansible
-      version_specifier: "~=7.0a"
+      version_specifier_set: ">=14.0.0a,<15.0.0a"
       dists:
-        - jammy
-        - kinetic
-ansible-5:
-  packages:
-    - name: resolvelib
-      version_specifier: "==0.5.4"
-      dists:
-        - focal
-    - name: ansible-core
-      version_specifier: "~=2.12.0"
-      dists:
-        - focal
-        - jammy
-    - name: ansible
-      version_specifier: "~=5.0"
-      dists:
-        - focal
-        - jammy
-ansible-6:
+        - noble
+        - resolute
+ansible-9:
   packages:
     - name: ansible-core
-      version_specifier: "~=2.13.1"
+      version_specifier_set: ">=2.16.0,<2.17.0"
       dists:
         - jammy
-        - kinetic
+        - noble
     - name: ansible
-      version_specifier: "~=6.1"
+      version_specifier_set: ">=9.0.0,<10.0.0"
       dists:
         - jammy
-        - kinetic
-ansible-7:
+        - noble
+ansible-10:
   packages:
     - name: ansible-core
-      version_specifier: "~=2.14.0"
+      version_specifier_set: ">=2.17.0,<2.18.0"
       dists:
         - jammy
-        - kinetic
+        - noble
     - name: ansible
-      version_specifier: "~=7.0"
+      version_specifier_set: ">=10.0.0,<11.0.0"
       dists:
         - jammy
-        - kinetic
-ansible-ansible-5:
-  github_branch: ansible-5
+        - noble
+ansible-11:
+  packages:
+    - name: ansible-core
+      version_specifier_set: ">=2.18.0,<2.19.0"
+      dists:
+        - noble
+    - name: ansible
+      version_specifier_set: ">=11.0.0,<12.0.0"
+      dists:
+        - noble
+ansible-12:
+  packages:
+    - name: ansible-core
+      version_specifier_set: ">=2.19.0,<2.20.0"
+      dists:
+        - noble
+    - name: ansible
+      version_specifier_set: ">=12.0.0,<13.0.0"
+      dists:
+        - noble
+ansible-13:
+  packages:
+    - name: ansible-core
+      version_specifier_set: ">=2.20.0,<2.21.0"
+      dists:
+        - noble
+    - name: ansible
+      version_specifier_set: ">=13.0.0,<14.0.0"
+      dists:
+        - noble
+ansible-14:
+  packages:
+    - name: ansible-core
+      version_specifier_set: ">=2.21.0,<2.22.0"
+      dists:
+        - noble
+        - resolute
+    - name: ansible
+      version_specifier_set: ">=14.0.0,<15.0.0"
+      dists:
+        - noble
+        - resolute
+ansible-ansible-10:
+  github_branch: ansible-10
   launchpad_ppa: ansible
   packages:
-    - name: resolvelib
-      version_specifier: "==0.5.4"
-      dists:
-        - focal
     - name: ansible-core
-      version_specifier: "~=2.12.0"
+      version_specifier_set: ">=2.17.0,<2.18.0"
       dists:
-        - focal
+        - jammy
     - name: ansible
-      version_specifier: "~=5.0"
+      version_specifier_set: ">=10.0.0,<11.0.0"
       dists:
-        - focal
-ansible-ansible-7:
-  github_branch: ansible-7
+        - jammy
+ansible-ansible-14:
+  github_branch: ansible-14
   launchpad_ppa: ansible
   packages:
     - name: ansible-core
-      version_specifier: "~=2.14.0"
+      version_specifier_set: ">=2.21.0,<2.22.0"
       dists:
-        - jammy
-        - kinetic
+        - noble
+        - resolute
     - name: ansible
-      version_specifier: "~=7.0"
+      version_specifier_set: ">=14.0.0,<15.0.0"
       dists:
-        - jammy
-        - kinetic
+        - noble
+        - resolute
