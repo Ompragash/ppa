@@ -4,7 +4,7 @@ This is Ompragash's experimental packaging fork. Packages from this test environ
 
 ## Compare the recipes
 
-Run [Compare Ansible packaging](../../actions/workflows/compare.yml) from main for both lines. The release branches limit the comparison to one major. Release inputs are pinned in [matrix.py](lab/matrix.py) and [build.sh](lab/build.sh).
+Run [Compare Ansible packaging](https://github.com/Ompragash/ppa/actions/workflows/compare.yml) from main for both lines. The release branches limit the comparison to one major. Release inputs are pinned in [matrix.py](lab/matrix.py) and [build.sh](lab/build.sh).
 
 | Line | Packages | Ubuntu targets | Profiles |
 | --- | --- | --- | --- |
@@ -18,3 +18,15 @@ The build harness takes only the source preparation portion of each pinned recip
 The local 14 candidate keeps the ansible-test package, raises the resolvelib minimum to 0.8.0 and imports Deric's 15 dependency mapping. Historical 14 profiles may reproduce the exact missing ansible_test traceback from issue 121. For 15 the historical source runner may hit the Python 3.13 requirement. Known failures are recorded in the run summary. Other errors fail the job. Only candidates passing both local installation paths can produce a release artifact. Both lines are required to test the 14 to 15 upgrade on Resolute.
 
 The original upstream scheduler and test files remain for reference. Its workflow has been removed from this fork's main branch. Do not execute the legacy dispatch or publishing code against live services.
+
+## Personal publication
+
+[Personal Launchpad tests](https://github.com/Ompragash/ppa/actions/workflows/personal.yml) accepts manual dispatch by the fork owner on main only. No archive name, owner or signing key can be passed as a workflow input. The only upload destinations are `~ompragash/testing-ansible-14` and `~ompragash/testing-ansible-15`. Use a new positive revision such as `2ppa` for a changed source under an already uploaded version.
+
+1. Run **preflight** to check the existing fork signing key against the public fingerprint registered with Launchpad. This signs a fixed local text and verifies it in a temporary keyring without contacting an archive.
+2. Run the full comparison on the exact main commit, then select **publish** with that successful run ID and the matching revision. Both suites for each release must pass. The signer independently verifies manifests and the pinned original source. Only signed source packages are uploaded. The core must be published in the target APT index before its bundle is submitted.
+3. **Verify** retries the read-only publication checks and tests the real signed APT archives. It is safe to run after a timeout. Check the exact Launchpad version history before retrying a transfer. Pending or failed versions prevent an automatic duplicate submission. The APT test fails if Ubuntu supplies the candidate, the version is ambiguous or a key fingerprint changes during verification.
+
+All release jobs run on ephemeral GitHub-hosted runners. Only the dedicated signing steps receive the existing fork signing secrets. No PAT or shared Launchpad project secret is used. Do not expose credentials to a checkout of another repository.
+
+An upload receipt does not establish a successful release. Retain the Launchpad build links, apt-cache policy output, exact installed versions and smoke test logs. These checks cover amd64 and architecture-independent binaries. Additional architectures need separate installation tests.
