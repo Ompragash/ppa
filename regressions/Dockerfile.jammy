@@ -1,0 +1,6 @@
+FROM ubuntu:22.04
+RUN apt-get -o Acquire::Retries=4 -qq update && \
+    DEBIAN_FRONTEND=noninteractive apt-get -o Acquire::Retries=4 -qq install -y --no-install-recommends \
+      apt-utils build-essential debhelper devscripts dh-python dpkg-dev fakeroot gettext-base \
+      gnupg python3 python3-cryptography python3-docutils python3-jinja2 python3-packaging \
+      python3-resolvelib python3-setuptools python3-yaml

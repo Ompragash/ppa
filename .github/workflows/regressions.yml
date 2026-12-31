@@ -1,0 +1,62 @@
+name: Historical packaging regressions
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/regressions.yml
+      - regressions/**
+permissions:
+  contents: read
+jobs:
+  jammy:
+    name: Jammy merged package upgrade
+    if: github.repository == 'Ompragash/ppa' && github.ref == 'refs/heads/main' && github.actor == 'Ompragash'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: ansible-community/ppa
+          ref: d6f6a949bd467ad13535ef5b4b242d0d305f1233
+          persist-credentials: false
+          path: packaging
+      - name: Fetch the reported sources and pinned examples
+        run: |
+          mkdir inputs out
+          python3 regressions/inputs.py
+      - name: Build offline with the historical control files and make a local APT archive
+        run: |
+          docker build -t jammy-repro -f regressions/Dockerfile.jammy regressions
+          docker run --rm --network none -v "$PWD/packaging:/recipe:ro" -v "$PWD/inputs:/source:ro" \
+            -v "$PWD/regressions:/tests:ro" -v "$PWD/out:/out" jammy-repro bash /tests/build.sh
+      - name: Test apt upgrade in separate clean Jammy systems
+        run: |
+          for mode in original candidate; do
+            docker run --rm -v "$PWD/regressions:/tests:ro" -v "$PWD/out:/local:ro" \
+              ubuntu:22.04 bash /tests/upgrade.sh "$mode"
+          done
+  trixie:
+    name: Debian 13 / ${{ matrix.target.major }} / ${{ matrix.target.suite }}
+    if: github.repository == 'Ompragash/ppa' && github.ref == 'refs/heads/main' && github.actor == 'Ompragash'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        target:
+          - {major: '14', suite: noble}
+          - {major: '15', suite: resolute}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Test a wrong key, the personal PPA and an actual installation
+        env:
+          MAJOR: ${{ matrix.target.major }}
+          SUITE: ${{ matrix.target.suite }}
+        run: |
+          docker run --rm -v "$PWD/regressions:/tests:ro" debian:13-slim bash /tests/trixie.sh "$MAJOR" "$SUITE"
