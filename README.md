@@ -2,6 +2,21 @@
 
 This is Ompragash's experimental packaging fork. Packages from this test environment are for disposable Ubuntu instances only. No scheduled uploads, production promotion or upstream dispatch are enabled. [Original fork state](https://github.com/Ompragash/ppa/tree/archive/pre-lab-main-20261231) · [Upstream documentation](https://github.com/ansible-community/ppa/blob/de52af843f4655d41714ad1cbcc3151f93ed03ab/README.md)
 
+[31 December 2026 results](TEST-RESULTS.md) · [Ansible 14 packaging](https://github.com/Ompragash/ppa/tree/ansible-14) · [Ansible 15 packaging](https://github.com/Ompragash/ppa/tree/ansible-15)
+
+## Try the published packages
+
+From a checkout of this fork’s main branch on an amd64 or arm64 Docker host, choose one of these commands. Each starts an empty Ubuntu container, verifies the personal archive fingerprint and candidate versions, installs `ansible` with default recommendations, runs the smoke tests and removes the container. The host APT configuration stays unchanged.
+
+```bash
+docker run --rm -v "$PWD/lab:/lab:ro" ubuntu:noble bash /lab/install.sh noble 14 apt-default testing-ansible-14
+docker run --rm -v "$PWD/lab:/lab:ro" ubuntu:resolute bash /lab/install.sh resolute 14 apt-default testing-ansible-14
+docker run --rm -v "$PWD/lab:/lab:ro" ubuntu:resolute bash /lab/install.sh resolute 15 apt-default testing-ansible-15
+docker run --rm -v "$PWD/lab:/lab:ro" ubuntu:stonking bash /lab/install.sh stonking 15 apt-default testing-ansible-15
+```
+
+Use `apt` in place of `apt-default` for the core-first check or `apt-upgrade` to start with Ubuntu's own packages. Keep each major in its own test environment. For a 14 to 15 upgrade use the [signed archive workflow](.github/workflows/apt.yml) via **Personal Launchpad tests → verify**. It removes the 14 source before adding 15.
+
 ## Compare the recipes
 
 Run [Compare Ansible packaging](https://github.com/Ompragash/ppa/actions/workflows/compare.yml) from main for both lines. The release branches limit the comparison to one major. Release inputs are pinned in [matrix.py](lab/matrix.py) and [build.sh](lab/build.sh).

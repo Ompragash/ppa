@@ -1,9 +1,5 @@
 name: Verify personal APT archives
 on:
-  workflow_run:
-    workflows: [Personal Launchpad tests]
-    types: [completed]
-    branches: [main]
   workflow_call:
     inputs:
       revision:
@@ -19,12 +15,7 @@ env:
 jobs:
   install:
     name: Signed APT / ${{ matrix.target.major }} / ${{ matrix.target.suite }} / ${{ matrix.arch }}
-    if: >-
-      github.repository == 'Ompragash/ppa' && github.ref == 'refs/heads/main' && github.actor == 'Ompragash' &&
-      (github.event_name == 'workflow_dispatch' ||
-        (github.event_name == 'workflow_run' && github.event.workflow_run.id == 52865947022 &&
-         github.event.workflow_run.head_sha == '801e4c6c848ce6c6f58234fa0bbb80e8d5551cc7' &&
-         github.event.workflow_run.conclusion == 'success'))
+    if: github.repository == 'Ompragash/ppa' && github.ref == 'refs/heads/main' && github.actor == 'Ompragash'
     runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
     timeout-minutes: 335
     strategy:
