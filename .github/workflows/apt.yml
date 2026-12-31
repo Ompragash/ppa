@@ -1,0 +1,103 @@
+name: Verify personal APT archives
+on:
+  workflow_run:
+    workflows: [Personal Launchpad tests]
+    types: [completed]
+    branches: [main]
+  workflow_call:
+    inputs:
+      revision:
+        required: true
+        type: string
+      partial:
+        type: boolean
+        default: false
+permissions:
+  contents: read
+env:
+  DEB_RELEASE: ${{ inputs.revision || '1ppa' }}
+jobs:
+  install:
+    name: Signed APT / ${{ matrix.target.major }} / ${{ matrix.target.suite }} / ${{ matrix.arch }}
+    if: >-
+      github.repository == 'Ompragash/ppa' && github.ref == 'refs/heads/main' && github.actor == 'Ompragash' &&
+      (github.event_name == 'workflow_dispatch' ||
+        (github.event_name == 'workflow_run' && github.event.workflow_run.id == 52865947022 &&
+         github.event.workflow_run.head_sha == '801e4c6c848ce6c6f58234fa0bbb80e8d5551cc7' &&
+         github.event.workflow_run.conclusion == 'success'))
+    runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    timeout-minutes: 335
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [amd64, arm64]
+        target:
+          - {major: '14', suite: noble}
+          - {major: '14', suite: resolute}
+          - {major: '15', suite: resolute}
+          - {major: '15', suite: stonking}
+    env:
+      MAJOR: ${{ matrix.target.major }}
+      SUITE: ${{ matrix.target.suite }}
+      ARCH: ${{ matrix.arch }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Check runner architecture and test publication gates offline
+        run: |
+          test "$(dpkg --print-architecture)" = "$ARCH"
+          bash -n lab/install.sh
+          python3 release/test_wait.py -v
+      - name: Check for an absent target after a partial publication
+        if: inputs.partial == true
+        id: inspect
+        run: python3 release/wait.py --arch "$ARCH" "$MAJOR" "$SUITE" ansible --resume
+      - if: steps.inspect.outputs.upload == 'true'
+        run: |
+          echo "::error::This target did not reach bundle upload. See the matching publication job."
+          exit 1
+      - id: core
+        run: python3 release/wait.py --arch "$ARCH" "$MAJOR" "$SUITE" ansible-core
+      - id: bundle
+        env:
+          WAIT_TIMEOUT: 18000
+        run: python3 release/wait.py --arch "$ARCH" "$MAJOR" "$SUITE" ansible
+      - name: Verify actual candidates, install core and bundle, then test upgrades
+        env:
+          DEB_CORE: ${{ steps.core.outputs.version }}
+          DEB_ANSIBLE: ${{ steps.bundle.outputs.version }}
+          LP_FINGERPRINT: ${{ steps.bundle.outputs.fingerprint }}
+          CORE_FP: ${{ steps.core.outputs.fingerprint }}
+        shell: bash
+        run: |
+          test "$CORE_FP" = "$LP_FINGERPRINT"
+          for mode in apt apt-default apt-upgrade; do
+            docker run --rm -v "$PWD/lab:/lab:ro" -e DEB_CORE -e DEB_ANSIBLE -e LP_FINGERPRINT \
+              "ubuntu:$SUITE" bash /lab/install.sh "$SUITE" "$MAJOR" "$mode" "testing-ansible-$MAJOR"
+          done
+
+  upgrade:
+    name: Resolute 14 to 15 / ${{ matrix.arch }}
+    needs: install
+    if: always() && !cancelled() && needs.install.result == 'success'
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [amd64, arm64]
+    runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Switch only the personal APT source and upgrade the same system
+        run: |
+          docker run --rm -v "$PWD/lab:/lab:ro" -e DEB_RELEASE ubuntu:resolute bash -ec '
+            export DEB_ANSIBLE="14.7.0-$DEB_RELEASE~resolute" DEB_CORE="2.21.7-$DEB_RELEASE~resolute"
+            bash /lab/install.sh resolute 14 apt testing-ansible-14
+            rm /etc/apt/sources.list.d/ppa-lab.list /etc/apt/keyrings/ppa-lab.gpg
+            export DEB_ANSIBLE="15.1.0+pypi-$DEB_RELEASE~ubuntu26.04" DEB_CORE="2.22.1+pypi-$DEB_RELEASE~ubuntu26.04"
+            export FROM_14=1
+            bash /lab/install.sh resolute 15 apt-upgrade testing-ansible-15
+          '

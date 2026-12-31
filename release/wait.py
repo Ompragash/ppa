@@ -42,9 +42,9 @@ def records(archive, operation, **filters):
             raise SystemExit("Incomplete Launchpad response")
 
 
-def in_index(ppa, suite, package, version):
+def in_index(ppa, suite, package, version, arch):
     base = (f"https://ppa.launchpadcontent.net/ompragash/{ppa}/ubuntu/dists/"
-            f"{suite}/main/binary-amd64/Packages")
+            f"{suite}/main/binary-{arch}/Packages")
     for ext, unpack in [(".gz", gzip.decompress), (".xz", lzma.decompress)]:
         try:
             index = unpack(read(base + ext))
@@ -55,12 +55,12 @@ def in_index(ppa, suite, package, version):
         for paragraph in index.split(b"\n\n"):
             entry = BytesHeaderParser().parsebytes(paragraph)
             if (entry.get("Package") == package and entry.get("Version") == version
-                    and entry.get("Architecture") in ("all", "amd64")):
+                    and entry.get("Architecture") in ("all", arch)):
                 return True
     return False
 
 
-def check(major, suite, package, version):
+def check(major, suite, package, version, arch="amd64"):
     ppa = f"testing-ansible-{major}"
     archive = f"{OWNER}/+archive/ubuntu/{ppa}"
     info = json.loads(read(archive))
@@ -87,10 +87,10 @@ def check(major, suite, package, version):
         for b in records(archive, "getPublishedBinaries", binary_name=package,
                          exact_match="true", status="Published"):
             if (b["binary_package_name"] == package and b["binary_package_version"] == version
-                    and b["distro_arch_series_link"].endswith((f"/{suite}/amd64", f"/{suite}/all"))):
+                    and b["distro_arch_series_link"].endswith((f"/{suite}/{arch}", f"/{suite}/all"))):
                 if b.get("source_package_name") != package or b.get("source_package_version") != version:
                     raise SystemExit("Published binary does not belong to the requested source")
-                return ("published" if in_index(ppa, suite, package, version)
+                return ("published" if in_index(ppa, suite, package, version, arch)
                         else "waiting for APT index"), key
     for build in records(archive, "getBuildRecords", source_name=package):
         if matches(build):
@@ -108,6 +108,8 @@ def main():
     parser.add_argument("major", choices=SUITES)
     parser.add_argument("suite")
     parser.add_argument("package", choices=["ansible", "ansible-core"])
+    parser.add_argument("--arch", choices=["amd64", "arm64"], default="amd64",
+                        help="Require the binary publication and APT index for this architecture")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--preflight", action="store_true")
     mode.add_argument("--resume", action="store_true",
@@ -128,7 +130,7 @@ def main():
     deadline = time.monotonic() + timeout
     while True:
         try:
-            status, fp = check(args.major, args.suite, args.package, version)
+            status, fp = check(args.major, args.suite, args.package, version, args.arch)
             print(f"{args.package} {version}: {status}", flush=True)
             if args.resume:
                 # An accepted or indexing version is monitored by the next step.

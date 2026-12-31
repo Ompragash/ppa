@@ -1,9 +1,5 @@
 name: Personal Launchpad tests
 on:
-  workflow_run:
-    workflows: [Compare Ansible packaging]
-    types: [completed]
-    branches: [main]
   workflow_dispatch:
     inputs:
       mode:
@@ -26,27 +22,19 @@ concurrency:
   group: personal-ppa-tests
   cancel-in-progress: false
 env:
-  DEB_RELEASE: ${{ inputs.revision || '1ppa' }}
+  DEB_RELEASE: ${{ inputs.revision }}
 jobs:
   authorize:
-    if: >-
-      github.repository == 'Ompragash/ppa' && github.ref == 'refs/heads/main' &&
-      github.actor == 'Ompragash' &&
-      (github.event_name == 'workflow_dispatch' ||
-        (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success' &&
-         github.event.workflow_run.event == 'push' && github.event.workflow_run.actor.login == 'Ompragash' &&
-         github.event.workflow_run.head_repository.full_name == 'Ompragash/ppa' &&
-         github.event.workflow_run.head_branch == 'main' && github.event.workflow_run.head_sha == github.sha &&
-         github.event.workflow_run.head_commit.message == 'Check actual dpkg installation state and retry personal Ansible 14 and 15 tests'))
+    if: github.repository == 'Ompragash/ppa' && github.ref == 'refs/heads/main' && github.actor == 'Ompragash'
     runs-on: ubuntu-24.04
     timeout-minutes: 250
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - if: (inputs.mode == 'publish' || github.event_name == 'workflow_run')
+      - if: inputs.mode == 'publish'
         env:
-          TEST_RUN: ${{ inputs.test_run || github.event.workflow_run.id }}
+          TEST_RUN: ${{ inputs.test_run }}
           GH_TOKEN: ${{ github.token }}
         run: python3 release/verify_run.py
       - name: Check signing identity without sending anything
@@ -57,7 +45,7 @@ jobs:
         run: bash release/upload.sh preflight
   publish:
     name: Personal testing / ${{ matrix.major }} / ${{ matrix.suite }}
-    if: (inputs.mode == 'publish' || github.event_name == 'workflow_run')
+    if: inputs.mode == 'publish'
     needs: authorize
     runs-on: ubuntu-24.04
     strategy:
@@ -85,7 +73,7 @@ jobs:
         with:
           name: packages-${{ matrix.major }}-${{ matrix.suite }}-${{ env.DEB_RELEASE }}
           github-token: ${{ github.token }}
-          run-id: ${{ inputs.test_run || github.event.workflow_run.id }}
+          run-id: ${{ inputs.test_run }}
           path: out
       - name: Verify the set of outputs
         run: cd out && sha256sum --strict -c SHA256SUMS
@@ -108,73 +96,13 @@ jobs:
           SIGNING_PASSPHRASE: ${{ secrets.SIGNING_PASSPHRASE }}
         run: bash release/upload.sh "$MAJOR" "$SUITE" ansible out
   install:
-    name: Signed APT / ${{ matrix.major }} / ${{ matrix.suite }}
     needs: [authorize, publish]
     if: >-
       always() && !cancelled() && needs.authorize.result == 'success' &&
-      (inputs.mode == 'verify' || ((inputs.mode == 'publish' || github.event_name == 'workflow_run') && needs.publish.result != 'skipped'))
-    runs-on: ubuntu-24.04
-    timeout-minutes: 335
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - {major: '14', suite: noble}
-          - {major: '14', suite: resolute}
-          - {major: '15', suite: resolute}
-          - {major: '15', suite: stonking}
-    env:
-      MAJOR: ${{ matrix.major }}
-      SUITE: ${{ matrix.suite }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          persist-credentials: false
-      - name: Check for an absent target after a partial publication
-        if: (inputs.mode == 'publish' || github.event_name == 'workflow_run') && needs.publish.result == 'failure'
-        id: inspect
-        run: python3 release/wait.py "$MAJOR" "$SUITE" ansible --resume
-      - if: steps.inspect.outputs.upload == 'true'
-        run: |
-          echo "::error::This target did not reach bundle upload. See the matching publication job."
-          exit 1
-      - id: core
-        run: python3 release/wait.py "$MAJOR" "$SUITE" ansible-core
-      - id: bundle
-        env:
-          WAIT_TIMEOUT: 18000
-        run: python3 release/wait.py "$MAJOR" "$SUITE" ansible
-      - name: Verify actual candidates, install core and bundle, then test upgrades
-        env:
-          DEB_CORE: ${{ steps.core.outputs.version }}
-          DEB_ANSIBLE: ${{ steps.bundle.outputs.version }}
-          LP_FINGERPRINT: ${{ steps.bundle.outputs.fingerprint }}
-          CORE_FP: ${{ steps.core.outputs.fingerprint }}
-        shell: bash
-        run: |
-          test "$CORE_FP" = "$LP_FINGERPRINT"
-          for mode in apt apt-upgrade; do
-            docker run --rm -v "$PWD/lab:/lab:ro" -e DEB_CORE -e DEB_ANSIBLE -e LP_FINGERPRINT \
-              "ubuntu:$SUITE" bash /lab/install.sh "$SUITE" "$MAJOR" "$mode" "testing-ansible-$MAJOR"
-          done
-
-  upgrade:
-    name: Resolute upgrade between the personal archives
-    needs: install
-    if: always() && !cancelled() && needs.install.result == 'success'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 25
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          persist-credentials: false
-      - name: Switch only the personal APT source and upgrade the same system
-        run: |
-          docker run --rm -v "$PWD/lab:/lab:ro" -e DEB_RELEASE ubuntu:resolute bash -ec '
-            export DEB_ANSIBLE="14.7.0-$DEB_RELEASE~resolute" DEB_CORE="2.21.7-$DEB_RELEASE~resolute"
-            bash /lab/install.sh resolute 14 apt testing-ansible-14
-            rm /etc/apt/sources.list.d/ppa-lab.list /etc/apt/keyrings/ppa-lab.gpg
-            export DEB_ANSIBLE="15.1.0+pypi-$DEB_RELEASE~ubuntu26.04" DEB_CORE="2.22.1+pypi-$DEB_RELEASE~ubuntu26.04"
-            export FROM_14=1
-            bash /lab/install.sh resolute 15 apt-upgrade testing-ansible-15
-          '
+      (inputs.mode == 'verify' || (inputs.mode == 'publish' && needs.publish.result != 'skipped'))
+    uses: ./.github/workflows/apt.yml
+    with:
+      revision: ${{ inputs.revision }}
+      partial: ${{ needs.publish.result == 'failure' }}
+    permissions:
+      contents: read

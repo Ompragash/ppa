@@ -9,14 +9,14 @@ suite=${1:-}
 major=${2:-}
 mode=${3:-}
 ppa=${4:-}
-[[ $# -ge 3 && $# -le 4 ]] || die "usage: install.sh SUITE MAJOR {local,local-upgrade,apt,apt-upgrade} [PPA]"
+[[ $# -ge 3 && $# -le 4 ]] || die "usage: install.sh SUITE MAJOR {local,local-upgrade,apt,apt-default,apt-upgrade} [PPA]"
 case "$suite/$major" in
     noble/14|resolute/14) core=2.21.7; bundle=14.7.0 ;;
     resolute/15|stonking/15) core=2.22.1; bundle=15.1.0 ;;
     *) die "unsupported suite or major" ;;
 esac
 case "$mode" in
-    apt|apt-upgrade)
+    apt|apt-default|apt-upgrade)
         case "$ppa" in
             "testing-ansible-$major") ;;
             *) die "refusing PPA outside the personal test matrix" ;;
@@ -131,7 +131,9 @@ if [[ $mode == apt* ]]; then
     cv=$(candidate ansible-core "$core")
     av=$(candidate ansible "$bundle")
     # Assert the normal user command selects both binaries before pinning them.
-    apt-get -s --no-install-recommends install ansible | tee apt-plan
+    options=(--no-install-recommends)
+    if [[ $mode == apt-default ]]; then options=(); fi
+    apt-get -s "${options[@]}" install ansible | tee apt-plan
     for spec in "ansible-core $cv" "ansible $av"; do
         awk -v name="${spec%% *}" -v ver="${spec#* }" '
             $1 == "Inst" && $2 == name {for (i=3; i<=NF; i++) if ($i == "(" ver) ok=1}
@@ -153,6 +155,9 @@ if [[ $mode == *-upgrade ]]; then
     apt-get -s --no-install-recommends install "$core_arg" "$bundle_arg"
     apt-get -y -q --no-install-recommends -o Dpkg::Options::=--force-confold install "$core_arg" "$bundle_arg"
     grep -Fqx '# ppa-lab-preserve' /etc/ansible/ansible.cfg
+elif [[ $mode == apt-default ]]; then
+    step "Install the bundle by name with normal recommendations"
+    apt-get -y -q install ansible
 else
     install_debs "$core_arg"
     [[ $(version ansible-core) == "$cv" ]]

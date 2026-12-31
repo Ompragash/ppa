@@ -17,19 +17,8 @@ def get(path):
 
 def verify(env):
     run = env["TEST_RUN"]
-    event = env["GITHUB_EVENT_NAME"]
-    if event == "workflow_run":
-        # One retry of the owner-authorized 1ppa comparison while the browser is offline.
-        if (env.get("GITHUB_ACTOR") != "Ompragash" or env["DEB_RELEASE"] != "1ppa"
-                or env["GITHUB_REPOSITORY"] != REPO or env["GITHUB_REF"] != "refs/heads/main"):
-            raise SystemExit("Unexpected automated request")
-        head = get("commits/main")
-        if (head["sha"] != env["GITHUB_SHA"]
-                or [p["sha"] for p in head["parents"]] != ["9738d314f108eef9f12aaf82eb28c78bf9b8532f"]
-                or head["commit"]["message"] != "Check actual dpkg installation state and retry personal Ansible 14 and 15 tests"):
-            raise SystemExit("Not the single approved retry commit")
     if (env["GITHUB_REPOSITORY"] != REPO or env["GITHUB_REF"] != "refs/heads/main"
-            or event not in ("workflow_dispatch", "workflow_run") or not re.fullmatch("[1-9][0-9]*", run)
+            or env["GITHUB_EVENT_NAME"] != "workflow_dispatch" or not re.fullmatch("[1-9][0-9]*", run)
             or not re.fullmatch("[1-9][0-9]*ppa", env["DEB_RELEASE"])):
         raise SystemExit("Invalid repository, event, run or revision")
     path = "actions/runs/" + run

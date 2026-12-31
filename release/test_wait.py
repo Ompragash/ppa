@@ -15,18 +15,19 @@ import wait
 
 
 class PublicationTests(unittest.TestCase):
-    def exercise(self, major, suite, package, version, state, preflight, error=None):
+    def exercise(self, major, suite, package, version, state, preflight, error=None, arch="amd64"):
         owner = "https://api.launchpad.net/devel/~ompragash"
         ppa = "testing-ansible-" + major
         archive = f"{owner}/+archive/ubuntu/{ppa}"
-        index = f"https://ppa.launchpadcontent.net/ompragash/{ppa}/ubuntu/dists/{suite}/main/binary-amd64/Packages"
+        index = f"https://ppa.launchpadcontent.net/ompragash/{ppa}/ubuntu/dists/{suite}/main/binary-{arch}/Packages"
         source = dict(source_package_name=package, source_package_version=version,
                       distro_series_link=f"https://api.launchpad.net/devel/ubuntu/{suite}",
                       status="Deleted" if state == "deleted" else "Published")
         binary = dict(binary_package_name=package, binary_package_version=version,
                       source_package_name="unrelated" if state == "wrong-source" else package,
                       source_package_version="1.0" if state == "wrong-revision" else version,
-                      distro_arch_series_link=source["distro_series_link"] + "/amd64")
+                      distro_arch_series_link=source["distro_series_link"] + "/" +
+                      ("amd64" if state == "wrong-arch" else arch))
         build = dict(source, buildstate="Failed to build" if state == "failure" else "Currently building")
 
         def read(url):
@@ -47,7 +48,7 @@ class PublicationTests(unittest.TestCase):
             return json.dumps(dict(entries=rows, total_size=len(rows)))
 
         output = mock_open()
-        args = ["wait.py", major, suite, package] + (["--preflight"] if preflight else [])
+        args = ["wait.py", major, suite, package, "--arch", arch] + (["--preflight"] if preflight else [])
         env = dict(DEB_RELEASE="2ppa", GITHUB_OUTPUT="mock", WAIT_TIMEOUT="1", WAIT_INTERVAL="1")
         with patch.object(wait, "read", read), patch.object(wait, "urlopen", side_effect=AssertionError), \
                 patch.object(wait.time, "monotonic", side_effect=[0, 2]), patch.object(sys, "argv", args), \
@@ -89,6 +90,13 @@ class PublicationTests(unittest.TestCase):
                 wait.main()
                 self.assertEqual("".join(c.args[0] for c in output().write.call_args_list),
                                  "upload=" + str(state == "absent").lower() + "\n")
+
+    def test_arm64_requires_its_own_publication_and_index(self):
+        for state, error in (("gz", None), ("xz", None), ("wrong-arch", "Timeout waiting"),
+                             ("stale-index", "Timeout waiting")):
+            with self.subTest(state=state):
+                self.exercise("14", "noble", "ansible-core", "2.21.7-2ppa~noble",
+                              state, False, error, "arm64")
 
     def test_stale_index_times_out(self):
         self.exercise("15", "resolute", "ansible", "15.1.0+pypi-2ppa~ubuntu26.04",
