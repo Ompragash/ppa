@@ -58,7 +58,7 @@ if update >/tmp/negative 2>&1; then
 fi
 cat /tmp/negative
 grep -Fi "$uri" /tmp/negative
-grep -Ei 'Missing key|NO_PUBKEY|public key is not available' /tmp/negative
+grep -F "Missing key $personal" /tmp/negative
 echo 'PASS unrelated key rejected'
 write_source /etc/apt/keyrings/ppa-lab.asc
 update
@@ -89,4 +89,4 @@ ansible-community --version
 ansible-test --version
 python3 -c 'import ansible_test._internal'
 ansible localhost -c local -m ansible.builtin.ping
-echo "PASS Debian 13 amd64 / $major from $suite"
+echo "PASS Debian 13 $(dpkg --print-architecture) / $major from $suite"

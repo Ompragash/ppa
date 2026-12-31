@@ -7,6 +7,22 @@ from urllib.parse import urlsplit
 import time
 
 
+EXPECTED = {
+    "ansible-core-2.16.5.tar.gz": "cdd29b0ec3f20c35657355a2f6a9c1d0cf1131da99cc9a4a3401801b0ab36d6d",
+    "ansible-9.3.0.tar.gz": "7f4ea0e4d065538879b3e11e81e85eed4d802d1940f6564ad950e9d11a31b03c",
+    "ansible.cfg": "b78823e900aa77e3e30949530a8fe14aaeec17377a6ab0d0b3df449c65a80d54",
+    "hosts": "da30330c67fc6473ed1e4d660896c1a4b12d7d2e0921f6125b08f23320c087e5"
+}
+
+
+def save(filename, payload):
+    digest = sha256(payload).hexdigest()
+    if digest != EXPECTED[filename]:
+        raise ValueError(f"Unexpected input hash for {filename}")
+    print(digest, filename)
+    Path("inputs", filename).write_bytes(payload)
+
+
 def get(url):
     for attempt in range(3):
         try:
@@ -31,11 +47,9 @@ for pkg, version in [("ansible-core", "2.16.5"), ("ansible", "9.3.0")]:
     digest = sha256(payload).hexdigest()
     if digest != source["digests"]["sha256"] or len(payload) != source["size"]:
         raise ValueError("Source checksum or length mismatch")
-    print(digest, filename)
-    Path("inputs", filename).write_bytes(payload)
+    save(filename, payload)
 
 docs = "5ec4005768d026e7cb227403a3d25d61a8305d3b"
 for name in ("ansible.cfg", "hosts"):
     payload = get(f"https://raw.githubusercontent.com/ansible/ansible-documentation/{docs}/examples/{name}")
-    print(sha256(payload).hexdigest(), name)
-    Path("inputs", name).write_bytes(payload)
+    save(name, payload)

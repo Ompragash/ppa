@@ -1,0 +1,16 @@
+diff --git a/ansible-core/packaging/debian/control b/ansible-core/packaging/debian/control
+--- a/ansible-core/packaging/debian/control
++++ b/ansible-core/packaging/debian/control
+@@ -22,10 +22,12 @@
+ Architecture: all
+ Replaces:
+  ansible (<< 2.10.0),
++ ansible (= 2.10.7+merged+base+2.10.8+dfsg-1),
+  ansible-base
+ Breaks:
+  ansible (<< 2.10.0),
++ ansible (= 2.10.7+merged+base+2.10.8+dfsg-1),
+  ansible-base
+ Depends:
+  ${misc:Depends},
+  ${python3:Depends},

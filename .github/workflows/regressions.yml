@@ -10,9 +10,13 @@ permissions:
   contents: read
 jobs:
   jammy:
-    name: Jammy merged package upgrade
+    name: Jammy merged package upgrade / ${{ matrix.arch }}
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [amd64, arm64]
     if: github.repository == 'Ompragash/ppa' && github.ref == 'refs/heads/main' && github.actor == 'Ompragash'
-    runs-on: ubuntu-24.04
+    runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
     timeout-minutes: 35
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -26,6 +30,7 @@ jobs:
           path: packaging
       - name: Fetch the reported sources and pinned examples
         run: |
+          test "$(dpkg --print-architecture)" = "${{ matrix.arch }}"
           mkdir inputs out
           python3 regressions/inputs.py
       - name: Build offline with the historical control files and make a local APT archive
@@ -40,13 +45,14 @@ jobs:
               ubuntu:22.04 bash /tests/upgrade.sh "$mode"
           done
   trixie:
-    name: Debian 13 / ${{ matrix.target.major }} / ${{ matrix.target.suite }}
+    name: Debian 13 / ${{ matrix.target.major }} / ${{ matrix.target.suite }} / ${{ matrix.arch }}
     if: github.repository == 'Ompragash/ppa' && github.ref == 'refs/heads/main' && github.actor == 'Ompragash'
-    runs-on: ubuntu-24.04
+    runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
     timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
+        arch: [amd64, arm64]
         target:
           - {major: '14', suite: noble}
           - {major: '15', suite: resolute}
@@ -59,4 +65,5 @@ jobs:
           MAJOR: ${{ matrix.target.major }}
           SUITE: ${{ matrix.target.suite }}
         run: |
+          test "$(dpkg --print-architecture)" = "${{ matrix.arch }}"
           docker run --rm -v "$PWD/regressions:/tests:ro" debian:13-slim bash /tests/trixie.sh "$MAJOR" "$SUITE"

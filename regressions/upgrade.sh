@@ -14,15 +14,16 @@ aptget -qq update
 aptget -qq -y --no-install-recommends install "ansible=$base"
 dpkg-query -S /usr/bin/ansible | grep -Fx 'ansible: /usr/bin/ansible'
 dpkg-query -W ansible
+echo "Jammy $(dpkg --print-architecture) / $mode"
 printf 'deb [signed-by=/local/test.gpg] file:/local/%s ./\n' "$mode" >/etc/apt/sources.list.d/lab.list
 aptget -qq update
 apt-cache policy ansible ansible-core
-aptget --with-new-pkgs --no-install-recommends -s upgrade | tee /tmp/plan
+apt -s upgrade | tee /tmp/plan
 grep '^Inst ansible-core ' /tmp/plan | grep -F "($core "
 grep '^Inst ansible ' /tmp/plan | grep -F "($bundle "
 if grep -q '^Remv ' /tmp/plan; then echo 'Unexpected removal'; exit 1; fi
 status=0
-aptget -y --with-new-pkgs --no-install-recommends -o Dpkg::Options::=--force-confold upgrade >/tmp/log 2>&1 || status=$?
+apt -y -o Acquire::Retries=4 upgrade >/tmp/log 2>&1 || status=$?
 tail -60 /tmp/log
 if [[ $mode == original ]]; then
     [[ $status == 100 ]]
