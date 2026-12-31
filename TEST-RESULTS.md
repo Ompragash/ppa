@@ -68,14 +68,45 @@ Two additional upgrades passed on [amd64](https://github.com/Ompragash/ppa/actio
 
 The tests checked package ownership, APT dependency health, an empty dpkg audit, CLI help, manual pages, local ping, inventory, Vault, a playbook with `community.general.ini_file`, an offline Galaxy collection install and `ansible-test sanity --test compile`. The package and Python checks ran against what APT installed. No source tree was added to the Python import path.
 
+## Historical regressions
+
+[Read-only workflow](.github/workflows/regressions.yml) · [First amd64 experiment](https://github.com/Ompragash/ppa/actions/runs/52927586207/job/163862331177) · [Pinned source inputs](regressions/inputs.py)
+
+[Six-job source and APT run](https://github.com/Ompragash/ppa/actions/runs/52929019060)
+
+| Check | amd64 | arm64 |
+| --- | --- | --- |
+| Jammy original collision and patched upgrade | [Passed](https://github.com/Ompragash/ppa/actions/runs/52929019060/job/163867015767) | [Passed](https://github.com/Ompragash/ppa/actions/runs/52929019060/job/163867015708) |
+| Debian 13, Ansible 14 from Noble | [Passed](https://github.com/Ompragash/ppa/actions/runs/52929019060/job/163867015868) | [Passed](https://github.com/Ompragash/ppa/actions/runs/52929019060/job/163867015895) |
+| Debian 13, Ansible 15 from Resolute | [Passed](https://github.com/Ompragash/ppa/actions/runs/52929019060/job/163867015911) | [Passed](https://github.com/Ompragash/ppa/actions/runs/52929019060/job/163867015424) |
+
+### Ubuntu 22.04 package split
+
+[Issue #85](https://github.com/ansible-community/ppa/issues/85) concerns the upgrade from Jammy's combined `ansible 2.10.7+merged+base+2.10.8+dfsg-1` to `ansible 9.3.0-1ppa~jammy` and `ansible-core 2.16.5-1ppa~jammy`. We used the distribution package and rebuilt the two incoming versions from PyPI and the [packaging revision in use in March 2024](https://github.com/ansible-community/ppa/tree/d6f6a949bd467ad13535ef5b4b242d0d305f1233). The binary builds ran offline. The two temporary signed repositories had separate, clean test systems and were removed with the runners.
+
+The original `Breaks` and `Replaces` applied to `ansible (<< 2.10.0)`. The installed merged version fell outside that range. APT simulated the upgrade successfully. During the actual upgrade, dpkg refused to unpack core over the old package’s `/usr/bin/ansible`. The test requires this specific diagnostic and exit status 100. An arbitrary installation failure cannot satisfy the test.
+
+The [candidate](regressions/issue-85.patch) adds the exact merged version to both relationships. This follows [Debian Policy §7.6](https://www.debian.org/doc/debian-policy/ch-relationships.html#overwriting-files-and-replacing-packages-replaces). The first experiment changed only the binary control fields. The follow-up rebuilt both core variants from source, compared their extracted files, and ran `apt upgrade` with default recommendations. On both architectures, the original unpacked core first. The patch let APT unpack the new bundle before core, and the upgrade succeeded without removing Ansible first. The final executable belonged solely to ansible-core. APT dependency checks, dpkg audit and localhost ping passed.
+
+The patch targets the one demonstrated distro version. Test any other merged revisions before broadening the relationship. These historical packages were never published. This exercise does not add Jammy support to Ansible 14 or 15.
+
+### Debian 13 trust and installation
+
+The tests used clean Debian 13 containers with APT 3.0.4 and sqv 1.3.0-3+b2. A deliberately unrelated Debian keyring failed with the missing personal signing key. After setting a dedicated [Signed-By keyring](https://manpages.debian.org/trixie/apt/apt-secure.8.en.html), APT update and audit succeeded. All four runs checked the exact package origin and versions, installed by name, checked dpkg health, imported `ansible_test`, ran `ansible-test --version` and pinged localhost.
+
+- Ansible 14.7.0 and core 2.21.7 used Noble, following the [Ansible mapping for Trixie](https://docs.ansible.com/projects/ansible/latest/installation_guide/installation_distros.html#installing-ansible-on-debian).
+- Ansible 15.1.0 and core 2.22.1 used Resolute as an experiment. The result covers these versions on the tested containers only.
+
+For [#114](https://github.com/ansible-community/ppa/issues/114) and [#129](https://github.com/ansible-community/ppa/issues/129), we separately retrieved the public certificate `6125E2A8C77F2818FB7BD15B93C4A3FD7BB9C367` from Ubuntu’s keyserver. Sequoia inspected the expected fingerprint, linted one certificate and reported zero issues. The current certificate does not establish what a machine with an older local keyring will accept. We had no copy of the original failing keyring or signed metadata and made no requests to the official PPAs. Keep signature verification enabled.
+
 ## Scope and remaining release work
 
 | Report or risk | What the run establishes | What remains |
 | --- | --- | --- |
 | [Missing ansible-test module #121](https://github.com/ansible-community/ppa/issues/121) | The original 14 recipes reproduced the traceback. The two selected recipes passed version, import and compile sanity checks. | Keep the installed-package test on every supported suite. |
-| [File collision #85](https://github.com/ansible-community/ppa/issues/85) | Ubuntu archive upgrades on the tested releases kept /usr/bin/ansible owned by ansible-core. | The original Jammy merged package is outside these releases. Its conflict remains unverified. |
+| [File collision #85](https://github.com/ansible-community/ppa/issues/85) | The Jammy reproduction and patched upgrade passed on amd64 and arm64. | Check other merged package revisions separately before widening the fix. |
 | [Collection installation #77](https://github.com/ansible-community/ppa/issues/77) and [#78](https://github.com/ansible-community/ppa/issues/78) | The current bundles configured successfully and a collection module ran. | Historical collection payloads and every module in the bundles were outside this test. |
-| [Repository trust #129](https://github.com/ansible-community/ppa/issues/129) | Ubuntu accepted a dedicated keyring scoped to the personal PPAs. | This says nothing about Debian 13 or an existing official Ansible keyring. |
+| [Repository trust #129](https://github.com/ansible-community/ppa/issues/129) | Ubuntu and Debian 13 accepted a dedicated keyring scoped to the personal PPAs. | The historical failing keyring and official repository metadata were outside this test. |
 | [Delayed publication #98](https://github.com/ansible-community/ppa/issues/98) | Source acceptance, a build finishing and publication were visibly separated in time. No duplicate source upload was needed. | Break long waits into resumable checks and alert on the exact suite and version. Keep upload jobs separate from read-only verification. |
 
 For future revisions, add a source-distribution availability check, retain exact hashes and artifact manifests with the release record, and validate recovery from a deliberately broken revision in an isolated archive. Require the next revision to supersede the prior one on each target. Re-run the full matrix before using a changed release recipe. The runs here do not authorize a production rollout.

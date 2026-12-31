@@ -17,6 +17,15 @@ docker run --rm -v "$PWD/lab:/lab:ro" ubuntu:stonking bash /lab/install.sh stonk
 
 Use `apt` in place of `apt-default` for the core-first check or `apt-upgrade` to start with Ubuntu's own packages. Keep each major in its own test environment. For a 14 to 15 upgrade use the [signed archive workflow](.github/workflows/apt.yml) via **Personal Launchpad tests → verify**. It removes the 14 source before adding 15.
 
+## Reproduce the upgrade and trust regressions
+
+Run [Historical packaging regressions](https://github.com/Ompragash/ppa/actions/workflows/regressions.yml) on main as the owner. Changes to this workflow or `regressions/` on main also run the tests. The workflow has read-only repository access and uses no release credentials. It runs native amd64 and arm64 jobs.
+
+- The Jammy job rebuilds historical versions solely for [issue #85](https://github.com/ansible-community/ppa/issues/85). It creates temporary signed file repositories in a disposable runner. The original must reproduce the exact dpkg collision. A second clean system must upgrade with the [proposed source patch](regressions/issue-85.patch). The old packages never go to Launchpad.
+- The Debian 13 jobs intentionally reject a wrong key before testing a fingerprint-checked `Signed-By` keyring, APT candidates, installation and localhost ping. The only PPAs used are the two personal test archives. A public certificate named in [#129](https://github.com/ansible-community/ppa/issues/129) is checked separately through Ubuntu’s keyserver and never used to authorize a repository.
+
+See [the regression evidence](TEST-RESULTS.md#historical-regressions) before interpreting successful runs. Debian 13 with Ubuntu Resolute is a compatibility experiment.
+
 ## Compare the recipes
 
 Run [Compare Ansible packaging](https://github.com/Ompragash/ppa/actions/workflows/compare.yml) from main for both lines. The release branches limit the comparison to one major. Release inputs are pinned in [matrix.py](lab/matrix.py) and [build.sh](lab/build.sh).
